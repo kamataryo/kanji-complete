@@ -31,4 +31,6 @@ ls gijir<TAB>    →  ls 議事録.md
 ls tuku<TAB>     →  ls 机.txt
 ```
 
+mecab の読みで当たらない名前は、漢字を 1 字ずつ音読みにした読みでも探します（`rits-syu<TAB>` → `rits-出講`）。音読みの表 `onyomi.txt` は [Unihan Database](https://www.unicode.org/reports/tr38/) の kJapaneseOn から作ったものです（Unicode License v3）。
+
 ローマ字読みが不要なら `zstyle ':completion:*' yomi-romaji no` を追記してください。

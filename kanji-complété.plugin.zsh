@@ -8,6 +8,7 @@
 #            かなで入力     → 読みと前方一致
 #            英小文字で入力 → ローマ字読みと前方一致（ヘボン式・訓令式どちらでも。si/shi, tu/tsu, nn/n など）
 #                             不要なら zstyle ':completion:*' yomi-romaji no
+#            どちらでも当たらない名前は、漢字を 1 字ずつ音読みにした読みでも見る（onyomi.txt）
 #
 # completer を自分で設定している場合は、その設定より後で source すること。
 
@@ -105,6 +106,35 @@ _yomi_kata() {
   REPLY=$out
 }
 
+# 漢字 → 音読みの表（onyomi.txt）。最初に要るときに読む
+typeset -gA _yomi_on
+typeset -g _yomi_dir=${${(%):-%x}:A:h}
+
+# 名前の漢字を 1 字ずつ音読みにしてつないだ読みが、キー（_yomi_norm 済みのローマ字）で始まるか。$1 = 名前、$2 = キー
+_yomi_on_match() {
+  local l c r p
+  if (( ! $#_yomi_on )); then
+    for l in ${(f)"$(<$_yomi_dir/onyomi.txt)"}; do _yomi_on[${l%% *}]=${l#* }; done
+  fi
+  # 音読みが複数ある字（月 = getsu / gatsu）は全部試すが、キーと食い違った読みはその場で捨てるので組み合わせは増えない
+  local -a cur=( '' ) next alts
+  _yomi_kata $1; _yomi_to_romaji $REPLY   # かなはローマ字に、漢字はそのまま残る
+  for c in ${(s::)REPLY}; do
+    alts=( ${=_yomi_on[$c]} ); (( $#alts )) || alts=( "$c" )
+    next=()
+    for r in $alts; do
+      for p in "${cur[@]}"; do
+        _yomi_norm $p$r
+        [[ $REPLY == ${2}* ]] && return 0
+        [[ $2 == ${REPLY}* ]] && next+=( $p$r )
+      done
+    done
+    (( $#next )) || return 1
+    cur=( $next )
+  done
+  return 1
+}
+
 # _complete の代わりに入る completer。ふつうの補完（かなの入力なら _kana）に、読みで当たったファイル名を足す
 _yomi() {
   local opre=$PREFIX osuf=$SUFFIX ret=1
@@ -122,7 +152,7 @@ _yomi_files() {
   # 読み（カタカナ）を得るコマンド
   local -a yomicmd
   if (( $+commands[mecab] )); then
-    yomicmd=( mecab -Oyomi )
+    yomicmd=( mecab -N20 -Oyomi )   # 第 1 候補の読みが外れることがあるので（出講 → デコウ）、上位の候補も見る
   elif (( $+commands[kakasi] )); then
     yomicmd=( kakasi -i utf8 -o utf8 -JK -HK )
   else
@@ -146,7 +176,7 @@ _yomi_files() {
   fi
 
   # 対象ディレクトリの中で、漢字かかなを含む名前だけを読み変換にかける
-  local -a files yomi hits
+  local -a files hits
   if [[ $_comp_tags == *files* ]]; then
     files=( ${~dir:-./}*(N:t) )
   else
@@ -155,18 +185,31 @@ _yomi_files() {
   files=( ${(M)files:#*[一-鿿々〆ぁ-ゖァ-ヶ]*} )
   (( $#files )) || return 1
 
-  yomi=( "${(@f)$(print -rl -- $files | $yomicmd)}" )
-  (( $#yomi == $#files )) || return 1
+  # 名前そのものが当たるものは _kana か _complete が拾っているので除く
+  local f; local -a rest
+  for f in $files; do
+    _yomi_kata $f; [[ $REPLY == ${lit}* ]] || rest+=( $f )
+  done
+  files=( $rest )
+  (( $#files )) || return 1
 
-  local -i i
+  # 行頭に番号を付けて渡し、返ってきた読みがどの名前のものか分かるようにする（mecab は 1 つの名前に読みの候補を何行も返す）
+  local -i i=0
+  local line
+  local -A seen
+  for line in ${(u)${(f)"$(for f in $files; do print -r -- $(( ++i )):$f; done | $yomicmd)"}}; do
+    [[ $line == <->:* ]] || continue
+    i=${line%%:*}
+    [[ -n $files[i] && -z $seen[$i] ]] || continue
+    REPLY=${line#*:}
+    [[ $mode == romaji ]] && { _yomi_to_romaji $REPLY; _yomi_norm $REPLY }
+    [[ $REPLY == ${key}* ]] && { hits+=( $files[i] ); seen[$i]=1 }
+  done
+  # mecab の読みで当たらなかった名前は、音読みをつないだ読みでも見る（出講 → shutsukou）
+  local okey=$key
+  [[ $mode == kana ]] && { _yomi_to_romaji $key; _yomi_norm $REPLY; okey=$REPLY }
   for (( i = 1; i <= $#files; i++ )); do
-    _yomi_kata $files[i]; [[ $REPLY == ${lit}* ]] && continue   # 名前そのものが当たるものは _kana か _complete が拾っている
-    if [[ $mode == romaji ]]; then
-      _yomi_to_romaji ${yomi[i]}; _yomi_norm $REPLY
-      [[ $REPLY == ${key}* ]] && hits+=( $files[i] )
-    else
-      [[ ${yomi[i]} == ${key}* ]] && hits+=( $files[i] )
-    fi
+    [[ -z $seen[$i] ]] && _yomi_on_match $files[i] $okey && hits+=( $files[i] )
   done
   (( $#hits )) || return 1
 

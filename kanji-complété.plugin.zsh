@@ -141,7 +141,7 @@ _yomi() {
   _kana || _complete && ret=0
   PREFIX=$opre SUFFIX=$osuf   # _kana が成功すると PREFIX がパターンのまま残る
   [[ $_comp_tags == *(files|directories)* ]] || return ret   # ファイル名を補完する場面だけ
-  _yomi_files || return ret
+  _yomi_files $ret || return ret
   # 候補の共通部分がディレクトリまでしかないまま差し込むと入力が消えるので、そのときは一覧だけ出す（次の TAB でメニュー）
   local d=; [[ $opre == */* ]] && d=${opre%/*}/
   [[ $compstate[insert] == *unambiguous && $compstate[unambiguous] != ${d}?* ]] && compstate[insert]=
@@ -186,12 +186,14 @@ _yomi_files() {
   (( $#files )) || return 1
 
   # 名前そのものが当たるものは _kana か _complete が拾っているので除く
+  # ただし、ふつうの補完が何も出せなかったとき（$1 が 0 以外。~/dir/かな は _path_files が ~ をパターンとして扱い照合できない）はここで拾う
   local f; local -a rest
   for f in $files; do
-    _yomi_kata $f; [[ $REPLY == ${lit}* ]] || rest+=( $f )
+    _yomi_kata $f
+    if [[ $REPLY != ${lit}* ]]; then rest+=( $f ); elif (( $1 )); then hits+=( $f ); fi
   done
   files=( $rest )
-  (( $#files )) || return 1
+  (( $#files + $#hits )) || return 1
 
   # 行頭に番号を付けて渡し、返ってきた読みがどの名前のものか分かるようにする（mecab は 1 つの名前に読みの候補を何行も返す）
   local -i i=0

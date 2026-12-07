@@ -24,10 +24,13 @@ local -a cases=(
   'cd rits-syu'  'cd rits-出講/'        # _yomi: mecab の第 1 候補の読み（デコウ）が外れていても当たる
   'ls sanse'     'ls 山川講.txt '       # _yomi: mecab の読み（ヤマカワコウ）で当たらなければ音読み（サンセンコウ）で
   'ls さんせ'    'ls 山川講.txt '       # 同上、かなで入力
+  'ls sub/で'    'ls sub/データ整理.png '    # _kana: ディレクトリつき
+  'ls ~/sub/で'  'ls ~/sub/データ整理.png '  # _kana: ~ つき
+  '~/sub/で'     '~/sub/データ整理.png '     # 同上、コマンドの位置
   'ls Doc'       'ls Documents/'        # ふつうの補完はそのまま
 )
 mkdir -p $tmp/Documents $tmp/sub $tmp/月 $tmp/rits-出講
-mkdir $tmp/sub2; touch $tmp/sub2/{会議,解析}.txt $tmp/{テスト.txt,東京タワー.txt,議事録.md,机.txt,カヤック.txt,kamata,山川講.txt} $tmp/sub/会議.txt
+mkdir $tmp/sub2; touch $tmp/sub2/{会議,解析}.txt $tmp/{テスト.txt,東京タワー.txt,議事録.md,机.txt,カヤック.txt,kamata,山川講.txt} $tmp/sub/{会議.txt,データ整理.png}
 
 zpty z env HOME=$tmp LC_ALL=ja_JP.UTF-8 TERM=xterm zsh -f -i || { print 'NG zpty が使えない'; exit 1 }
 zpty -w z "PS1='READY> '"
